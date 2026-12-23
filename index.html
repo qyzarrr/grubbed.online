@@ -1,4 +1,61 @@
-<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>grubbed.online — Coming soon</title>
-<style>body{margin:0;background:radial-gradient(ellipse at 50% 110%,#26321a,transparent 65%),#101110;color:#f7f6ef;display:grid;place-items:center;min-height:100svh;text-align:center;font:16px Arial,sans-serif}h1{font-size:clamp(2rem,12vw,10rem);letter-spacing:-.075em;margin:0}span{color:#c0fa67}p{text-transform:uppercase;letter-spacing:.32em;font-size:.78rem;margin:2rem 0;color:#c0fa67}</style>
-<main><h1>grubbed<span>.online</span></h1><p>Coming soon</p></main></html>
+<!DOCTYPE html>
+<html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>GRUBBED</title>
+<style>html,body{margin:0;height:100%;background:#151617;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#ddd}canvas{width:100vw;height:100vh;height:100dvh;touch-action:none;display:block;outline:0}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#151617}h1{font-size:56px;letter-spacing:4px;margin:0 0 22px;color:#cd412b}
+#bar{width:min(420px,80vw);height:10px;background:#2b2c2d}#fill{height:100%;width:0;background:#a5cf46}#say{margin-top:14px;font-size:14px;color:#9a9a9a;text-align:center;max-width:80vw}</style></head>
+<body><canvas id='game' tabindex='-1'></canvas><div id='load'><h1>GRUBBED</h1><div id='bar'><div id='fill'></div></div><div id='say'>Loading game…</div></div>
+<script>
+var c=document.getElementById('game'),say=document.getElementById('say');
+function fail(t){say.textContent=t;say.style.color='#e0604c';document.getElementById('load').style.display='flex';}
+c.addEventListener('contextmenu',function(e){e.preventDefault();});
+// After Esc a browser refuses the mouse for a second. That is no error, the next click gets it.
+// The mouse is asked for raw: with Windows acceleration in between Chrome throws in big false jumps.
+var asked=-9999;
+(function(){var ask=Element.prototype.requestPointerLock,raw=true;function quiet(){}
+Element.prototype.requestPointerLock=function(){var me=this;if(document.pointerLockElement!==me)asked=performance.now();try{var r=raw?ask.call(me,{unadjustedMovement:true}):ask.call(me);
+if(r&&r.then)return r.then(quiet,function(e){if(raw&&e&&e.name=='NotSupportedError'){raw=false;try{var q=ask.call(me);if(q&&q.then)return q.then(quiet,quiet);}catch(x){}}});return r;}catch(e){}};})();
+window.addEventListener('unhandledrejection',function(e){if(/pointer ?lock|exited the lock/i.test(String(e.reason&&e.reason.message||e.reason))){e.preventDefault();e.stopImmediatePropagation();}},true);
+// Whatever jump is still left has no movement leading up to it. A real flick always does.
+(function(){var past=[],since=0;document.addEventListener('pointerlockchange',function(){since=performance.now();past=[];asked=-9999;});
+function look(e){var t=performance.now(),m=Math.hypot(e.movementX,e.movementY);
+// While the mouse is being caught it is moved by the browser, not by a hand.
+if(!document.pointerLockElement){if(t-asked<900&&m>0)e.stopImmediatePropagation();return;}
+if(t-since<120&&m>4){e.stopImmediatePropagation();return;}
+var top=0,gap=past.length?t-past[past.length-1][0]:999;past=past.filter(function(q){return t-q[0]<400;});past.forEach(function(q){top=Math.max(top,q[1]);});
+// Slow frames gather more movement into one message.
+var room=150+top*7+Math.min(1200,Math.max(0,gap-20)*7);past.push([t,Math.min(m,room)]);if(m>room)e.stopImmediatePropagation();}
+window.addEventListener('mousemove',look,true);})();
+// Ctrl+S, Ctrl+D and the like belong to the game while you play.
+window.addEventListener('keydown',function(e){if(document.pointerLockElement&&(e.ctrlKey||e.key=='Tab'||/^F[1-9]$/.test(e.key)))e.preventDefault();});
+window.addEventListener('beforeunload',function(e){if(document.pointerLockElement){e.preventDefault();e.returnValue='';}});
+var s=document.createElement('script');s.src='unity.loader.js';
+s.onload=async function(){
+const files={"data":[["data-b4b453991c16.bin",20000000],["data-2c203643884e.bin",20000000],["data-c64e25d3fa6b.bin",20000000],["data-6b51ee0e3700.bin",20000000],["data-6cce077e49d3.bin",20000000],["data-6689cbc07fa5.bin",20000000],["data-04ee504a4037.bin",20000000],["data-fa8e78199bc4.bin",16106857]],"wasm":[["wasm-4d5e1fb0c244.bin",12398792]],"framework.js":[["framework.js-719e3d1b7e75.bin",82178]]},total=168587827,urls=[];
+const fill=document.getElementById('fill');
+let done=0;
+async function unpack(type,mime){
+ const chunks=await Promise.all(files[type].map(async ([name,size])=>{
+ for(let i=0;i<3;i++){
+ try{
+ const response=await fetch(name,{cache:i?'reload':'default'});
+ if(!response.ok)throw Error(name+' HTTP '+response.status);
+ const bytes=await response.arrayBuffer();
+ if(bytes.byteLength!==size)throw Error('Incomplete download: '+name);
+ done+=size;fill.style.width=(done/total*80)+'%';
+ say.textContent='Loading '+Math.round(done/1e6)+' / '+Math.round(total/1e6)+' MB';
+ return bytes;
+ }catch(error){if(i===2)throw error;await new Promise(r=>setTimeout(r,1000));}
+ }
+ }));
+ const stream=new Blob(chunks).stream().pipeThrough(new DecompressionStream('gzip'));
+ const url=URL.createObjectURL(await new Response(stream,{headers:{'Content-Type':mime}}).blob());
+ urls.push(url);return url;
+}
+try{
+const [data,wasm,framework]=await Promise.all([unpack('data','application/octet-stream'),unpack('wasm','application/wasm'),unpack('framework.js','text/javascript')]);
+say.textContent='Starting…';
+await createUnityInstance(c,{arguments:[],dataUrl:data,frameworkUrl:framework,codeUrl:wasm,streamingAssetsUrl:'StreamingAssets',companyName:'DefaultCompany',productName:'GRUBBED',productVersion:'1',
+devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),showBanner:function(m,t){if(t=='error')fail(m);}},function(p){document.getElementById('fill').style.width=(80+p*20)+'%';if(p>=.9)say.textContent='Starting...';})
+.then(function(g){window.game=g;document.getElementById('load').style.display='none';c.focus();}); }catch(m){fail('Could not start: '+m+' — Refresh to retry.');}finally{urls.forEach(u=>URL.revokeObjectURL(u));}};
+s.onerror=function(){fail('The game files did not load.');};document.body.appendChild(s);
+</script></body></html>
